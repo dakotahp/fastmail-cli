@@ -1453,21 +1453,18 @@ pub fn normalize_jmap_datetime(s: &str) -> String {
 }
 
 /// Find a calendar by name (case-insensitive) or by id. Returns an error if not found.
-pub fn match_calendar(calendars: Vec<Calendar>, query: &str) -> crate::error::Result<Calendar> {
-    let query_lower = query.to_lowercase();
+fn match_calendar(calendars: Vec<Calendar>, name: &str) -> crate::error::Result<Calendar> {
+    let name_lower = name.to_lowercase();
     if let Some(cal) = calendars
         .iter()
-        .find(|c| c.name.to_lowercase() == query_lower)
+        .find(|c| c.name.to_lowercase() == name_lower)
     {
         return Ok(cal.clone());
     }
-    if let Some(cal) = calendars.iter().find(|c| c.id == query) {
+    if let Some(cal) = calendars.iter().find(|c| c.id == name) {
         return Ok(cal.clone());
     }
-    Err(crate::error::Error::Config(format!(
-        "Calendar '{}' not found",
-        query
-    )))
+    Err(crate::error::Error::CalendarNotFound(name.into()))
 }
 
 #[cfg(test)]

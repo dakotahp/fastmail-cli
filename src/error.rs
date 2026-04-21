@@ -32,6 +32,9 @@ pub enum Error {
     #[error("Mailbox not found: {0}")]
     MailboxNotFound(String),
 
+    #[error("Calendar not found: {0}")]
+    CalendarNotFound(String),
+
     #[error("Email not found: {0}")]
     EmailNotFound(String),
 
