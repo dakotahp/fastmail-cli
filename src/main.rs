@@ -332,6 +332,10 @@ enum Commands {
     #[command(subcommand)]
     Contacts(ContactsCommands),
 
+    /// Calendar operations
+    #[command(subcommand)]
+    Calendar(CalendarCommands),
+
     /// Run as MCP (Model Context Protocol) server for Claude integration
     Mcp,
 }
@@ -475,6 +479,37 @@ enum ContactsCommands {
         /// Skip confirmation
         #[arg(short = 'y', long)]
         yes: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum CalendarCommands {
+    /// List all calendars
+    List,
+
+    /// List events with optional date range and calendar filter
+    Events {
+        /// Calendar name or ID to filter by
+        #[arg(short, long)]
+        calendar: Option<String>,
+
+        /// Show events starting on or after this date (ISO 8601: "2026-04-20" or "2026-04-20T09:00:00")
+        #[arg(long)]
+        from: Option<String>,
+
+        /// Show events starting before this date (ISO 8601)
+        #[arg(long)]
+        to: Option<String>,
+
+        /// Maximum results
+        #[arg(short, long, default_value = "50")]
+        limit: u32,
+    },
+
+    /// Get a single event by ID
+    Get {
+        /// Event ID
+        event_id: String,
     },
 }
 
@@ -742,6 +777,25 @@ async fn main() {
                 }
                 commands::delete_contact(&contact_id).await
             }
+        },
+
+        Commands::Calendar(cmd) => match cmd {
+            CalendarCommands::List => commands::list_calendars().await,
+            CalendarCommands::Events {
+                calendar,
+                from,
+                to,
+                limit,
+            } => {
+                commands::list_events(
+                    calendar.as_deref(),
+                    from.as_deref(),
+                    to.as_deref(),
+                    limit,
+                )
+                .await
+            }
+            CalendarCommands::Get { event_id } => commands::get_event(&event_id).await,
         },
 
         Commands::Mcp => mcp::run_server().await,
