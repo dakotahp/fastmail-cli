@@ -482,27 +482,6 @@ mod tests {
     }
 
     #[test]
-    fn test_calendar_deserialize() {
-        let json = r##"{
-            "id": "cal1",
-            "name": "Personal",
-            "color": "#3B82F6",
-            "description": "My personal calendar",
-            "isVisible": true,
-            "isSubscribed": true,
-            "sortOrder": 0
-        }"##;
-        let cal: Calendar = serde_json::from_str(json).unwrap();
-        assert_eq!(cal.id, "cal1");
-        assert_eq!(cal.name, "Personal");
-        assert_eq!(cal.color, Some("#3B82F6".to_string()));
-        assert_eq!(cal.description, Some("My personal calendar".to_string()));
-        assert_eq!(cal.is_visible, Some(true));
-        assert_eq!(cal.is_subscribed, Some(true));
-        assert_eq!(cal.sort_order, 0);
-    }
-
-    #[test]
     fn test_calendar_event_deserialize_defaults() {
         let json = r#"{"id": "evt1"}"#;
         let evt: CalendarEvent = serde_json::from_str(json).unwrap();

@@ -1448,7 +1448,9 @@ impl JmapClient {
         Ok(())
     }
 
+    #[instrument(skip(self))]
     pub async fn list_calendars(&self) -> Result<Vec<Calendar>> {
+        self.require_capability("urn:ietf:params:jmap:calendars", "Calendar access")?;
         let account_id = self.calendar_account_id()?;
 
         let responses = self
@@ -1472,11 +1474,13 @@ impl JmapClient {
         Ok(resp.list)
     }
 
+    #[instrument(skip(self))]
     pub async fn find_calendar(&self, name: &str) -> Result<Calendar> {
         let calendars = self.list_calendars().await?;
         match_calendar(calendars, name)
     }
 
+    #[instrument(skip(self))]
     pub async fn list_events(
         &self,
         calendar_id: Option<&str>,
@@ -1484,6 +1488,7 @@ impl JmapClient {
         before: Option<&str>,
         limit: u32,
     ) -> Result<Vec<CalendarEvent>> {
+        self.require_capability("urn:ietf:params:jmap:calendars", "Calendar access")?;
         let account_id = self.calendar_account_id()?;
 
         let mut filter = serde_json::Map::new();
@@ -1530,7 +1535,9 @@ impl JmapClient {
         Ok(resp.list)
     }
 
+    #[instrument(skip(self))]
     pub async fn get_event(&self, event_id: &str) -> Result<CalendarEvent> {
+        self.require_capability("urn:ietf:params:jmap:calendars", "Calendar access")?;
         let account_id = self.calendar_account_id()?;
 
         let responses = self
@@ -1547,15 +1554,14 @@ impl JmapClient {
         let resp: GetResponseWithNotFound<CalendarEvent> =
             Self::parse_response(responses.first().unwrap_or(&Value::Null), "CalendarEvent/get")?;
 
-        if resp.list.is_empty() {
-            return Err(Error::Jmap {
-                method: "CalendarEvent/get".into(),
-                error_type: "notFound".into(),
-                description: format!("Event {event_id} not found"),
-            });
+        if !resp.not_found.is_empty() {
+            return Err(Error::CalendarNotFound(event_id.into()));
         }
 
-        Ok(resp.list.into_iter().next().unwrap())
+        resp.list
+            .into_iter()
+            .next()
+            .ok_or_else(|| Error::CalendarNotFound(event_id.into()))
     }
 }
 
