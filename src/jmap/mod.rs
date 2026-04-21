@@ -16,6 +16,7 @@ const DESIRED_CAPABILITIES: &[&str] = &[
     "urn:ietf:params:jmap:mail",
     "urn:ietf:params:jmap:submission",
     "https://www.fastmail.com/dev/maskedemail",
+    "urn:ietf:params:jmap:calendars",
 ];
 
 pub struct JmapClient {
@@ -407,6 +408,12 @@ impl JmapClient {
         self.session()?
             .primary_account_id()
             .ok_or_else(|| Error::Config("No primary account".into()))
+    }
+
+    fn calendar_account_id(&self) -> Result<&str> {
+        self.session()?
+            .calendar_account_id()
+            .ok_or_else(|| Error::Config("No calendar account".into()))
     }
 
     fn require_capability(&self, capability: &str, action: &str) -> Result<()> {
@@ -1444,7 +1451,7 @@ impl JmapClient {
 
 /// Normalize a JMAP datetime string. If the input is a date-only string (YYYY-MM-DD),
 /// append T00:00:00Z. Otherwise return the string unchanged.
-pub fn normalize_jmap_datetime(s: &str) -> String {
+fn normalize_jmap_datetime(s: &str) -> String {
     if s.len() == 10 && s.chars().nth(4) == Some('-') && s.chars().nth(7) == Some('-') {
         format!("{}T00:00:00Z", s)
     } else {
@@ -1586,6 +1593,25 @@ mod tests {
             client.require_capability("https://www.fastmail.com/dev/maskedemail", "Masked email");
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("maskedemail"));
+    }
+
+    #[test]
+    fn test_calendar_account_id_from_client() {
+        let mut client = JmapClient::new("test-token".to_string());
+        let mut session = create_test_session(vec!["urn:ietf:params:jmap:calendars"]);
+        session.primary_accounts.insert(
+            "urn:ietf:params:jmap:calendars".to_string(),
+            "cal-account-1".to_string(),
+        );
+        client.session = Some(session);
+        assert_eq!(client.calendar_account_id().unwrap(), "cal-account-1");
+    }
+
+    #[test]
+    fn test_calendar_account_id_missing() {
+        let mut client = JmapClient::new("test-token".to_string());
+        client.session = Some(create_test_session(vec![]));
+        assert!(client.calendar_account_id().is_err());
     }
 
     fn test_identity(id: &str, email: &str, name: &str) -> Identity {
