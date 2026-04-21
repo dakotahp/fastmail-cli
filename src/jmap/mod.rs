@@ -1476,6 +1476,87 @@ impl JmapClient {
         let calendars = self.list_calendars().await?;
         match_calendar(calendars, name)
     }
+
+    pub async fn list_events(
+        &self,
+        calendar_id: Option<&str>,
+        after: Option<&str>,
+        before: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<CalendarEvent>> {
+        let account_id = self.calendar_account_id()?;
+
+        let mut filter = serde_json::Map::new();
+        if let Some(cal_id) = calendar_id {
+            filter.insert("inCalendar".into(), json!(cal_id));
+        }
+        if let Some(a) = after {
+            filter.insert("after".into(), json!(normalize_jmap_datetime(a)));
+        }
+        if let Some(b) = before {
+            filter.insert("before".into(), json!(normalize_jmap_datetime(b)));
+        }
+
+        let responses = self
+            .request(vec![
+                json!([
+                    "CalendarEvent/query",
+                    {
+                        "accountId": account_id,
+                        "filter": Value::Object(filter),
+                        "sort": [{"property": "start", "isAscending": true}],
+                        "limit": limit
+                    },
+                    "q0"
+                ]),
+                json!([
+                    "CalendarEvent/get",
+                    {
+                        "accountId": account_id,
+                        "#ids": {
+                            "resultOf": "q0",
+                            "name": "CalendarEvent/query",
+                            "path": "/ids"
+                        }
+                    },
+                    "g0"
+                ]),
+            ])
+            .await?;
+
+        let resp: GetResponse<CalendarEvent> =
+            Self::parse_response(responses.get(1).unwrap_or(&Value::Null), "CalendarEvent/get")?;
+
+        Ok(resp.list)
+    }
+
+    pub async fn get_event(&self, event_id: &str) -> Result<CalendarEvent> {
+        let account_id = self.calendar_account_id()?;
+
+        let responses = self
+            .request(vec![json!([
+                "CalendarEvent/get",
+                {
+                    "accountId": account_id,
+                    "ids": [event_id]
+                },
+                "e0"
+            ])])
+            .await?;
+
+        let resp: GetResponseWithNotFound<CalendarEvent> =
+            Self::parse_response(responses.first().unwrap_or(&Value::Null), "CalendarEvent/get")?;
+
+        if resp.list.is_empty() {
+            return Err(Error::Jmap {
+                method: "CalendarEvent/get".into(),
+                error_type: "notFound".into(),
+                description: format!("Event {event_id} not found"),
+            });
+        }
+
+        Ok(resp.list.into_iter().next().unwrap())
+    }
 }
 
 /// Normalize a JMAP datetime string. If the input is a date-only string (YYYY-MM-DD),
