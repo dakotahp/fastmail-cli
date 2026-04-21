@@ -1495,11 +1495,11 @@ impl JmapClient {
         if let Some(cal_id) = calendar_id {
             filter.insert("inCalendar".into(), json!(cal_id));
         }
-        if let Some(a) = after {
-            filter.insert("after".into(), json!(normalize_jmap_datetime(a)));
+        if let Some(after) = after {
+            filter.insert("after".into(), json!(normalize_jmap_datetime(after)));
         }
-        if let Some(b) = before {
-            filter.insert("before".into(), json!(normalize_jmap_datetime(b)));
+        if let Some(before) = before {
+            filter.insert("before".into(), json!(normalize_jmap_datetime(before)));
         }
 
         let responses = self
@@ -1565,29 +1565,25 @@ impl JmapClient {
     }
 }
 
-/// Normalize a JMAP datetime string. If the input is a date-only string (YYYY-MM-DD),
-/// append T00:00:00Z. Otherwise return the string unchanged.
+/// Promote a bare `YYYY-MM-DD` to a full ISO 8601 instant so JMAP accepts it.
+/// Anything already containing a time component is passed through unchanged.
 fn normalize_jmap_datetime(s: &str) -> String {
-    if s.len() == 10 && s.chars().nth(4) == Some('-') && s.chars().nth(7) == Some('-') {
-        format!("{}T00:00:00Z", s)
-    } else {
+    if s.contains('T') {
         s.to_string()
+    } else {
+        format!("{s}T00:00:00Z")
     }
 }
 
-/// Find a calendar by name (case-insensitive) or by id. Returns an error if not found.
-fn match_calendar(calendars: Vec<Calendar>, name: &str) -> crate::error::Result<Calendar> {
+/// Find a calendar by name (case-insensitive), falling back to an exact id match.
+fn match_calendar(calendars: Vec<Calendar>, name: &str) -> Result<Calendar> {
     let name_lower = name.to_lowercase();
-    if let Some(cal) = calendars
+    calendars
         .iter()
         .find(|c| c.name.to_lowercase() == name_lower)
-    {
-        return Ok(cal.clone());
-    }
-    if let Some(cal) = calendars.iter().find(|c| c.id == name) {
-        return Ok(cal.clone());
-    }
-    Err(crate::error::Error::CalendarNotFound(name.into()))
+        .or_else(|| calendars.iter().find(|c| c.id == name))
+        .cloned()
+        .ok_or_else(|| Error::CalendarNotFound(name.into()))
 }
 
 #[cfg(test)]

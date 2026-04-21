@@ -16,10 +16,9 @@ pub async fn list_events(
 ) -> anyhow::Result<()> {
     let client = authenticated_client().await?;
 
-    let calendar_id = if let Some(name) = calendar {
-        Some(client.find_calendar(name).await?.id)
-    } else {
-        None
+    let calendar_id = match calendar {
+        Some(name) => Some(client.find_calendar(name).await?.id),
+        None => None,
     };
 
     let events = client
