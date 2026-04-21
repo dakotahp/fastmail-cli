@@ -23,6 +23,12 @@ impl Session {
             .get("urn:ietf:params:jmap:mail")
             .map(String::as_str)
     }
+
+    pub fn calendar_account_id(&self) -> Option<&str> {
+        self.primary_accounts
+            .get("urn:ietf:params:jmap:calendars")
+            .map(String::as_str)
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -222,6 +228,68 @@ pub struct MaskedEmail {
     pub url: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Calendar {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub is_visible: Option<bool>,
+    #[serde(default)]
+    pub is_subscribed: Option<bool>,
+    #[serde(default)]
+    pub sort_order: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarEvent {
+    pub id: String,
+    #[serde(default)]
+    pub calendar_ids: HashMap<String, bool>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub start: Option<String>,
+    #[serde(default)]
+    pub time_zone: Option<String>,
+    #[serde(default)]
+    pub duration: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub location: Option<String>,
+    #[serde(default)]
+    pub is_all_day: Option<bool>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub recurrence_rules: Option<serde_json::Value>,
+    #[serde(default)]
+    pub participants: Option<HashMap<String, CalendarParticipant>>,
+    #[serde(default)]
+    pub updated: Option<String>,
+    #[serde(default)]
+    pub created: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CalendarParticipant {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub participation_status: Option<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Output<T: Serialize> {
     pub success: bool,
@@ -411,6 +479,165 @@ mod tests {
         assert_eq!(mailbox.role, Some("inbox".to_string()));
         assert_eq!(mailbox.total_emails, 100);
         assert_eq!(mailbox.unread_emails, 5);
+    }
+
+    #[test]
+    fn test_calendar_deserialize() {
+        let json = r##"{
+            "id": "cal1",
+            "name": "Personal",
+            "color": "#3B82F6",
+            "description": "My personal calendar",
+            "isVisible": true,
+            "isSubscribed": true,
+            "sortOrder": 0
+        }"##;
+        let cal: Calendar = serde_json::from_str(json).unwrap();
+        assert_eq!(cal.id, "cal1");
+        assert_eq!(cal.name, "Personal");
+        assert_eq!(cal.color, Some("#3B82F6".to_string()));
+        assert_eq!(cal.description, Some("My personal calendar".to_string()));
+        assert_eq!(cal.is_visible, Some(true));
+        assert_eq!(cal.is_subscribed, Some(true));
+        assert_eq!(cal.sort_order, 0);
+    }
+
+    #[test]
+    fn test_calendar_event_deserialize_defaults() {
+        let json = r#"{"id": "evt1"}"#;
+        let evt: CalendarEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(evt.id, "evt1");
+        assert!(evt.title.is_none());
+        assert!(evt.start.is_none());
+        assert!(evt.time_zone.is_none());
+        assert!(evt.duration.is_none());
+        assert!(evt.is_all_day.is_none());
+        assert!(evt.participants.is_none());
+    }
+
+    #[test]
+    fn test_calendar_participant_deserialize() {
+        let json = r#"{
+            "name": "Alice",
+            "email": "alice@example.com",
+            "kind": "individual",
+            "participationStatus": "accepted"
+        }"#;
+        let p: CalendarParticipant = serde_json::from_str(json).unwrap();
+        assert_eq!(p.name, Some("Alice".to_string()));
+        assert_eq!(p.email, Some("alice@example.com".to_string()));
+        assert_eq!(p.kind, Some("individual".to_string()));
+        assert_eq!(p.participation_status, Some("accepted".to_string()));
+    }
+
+    #[test]
+    fn test_session_calendar_account_id() {
+        let json = r#"{
+            "capabilities": {},
+            "accounts": {},
+            "primaryAccounts": {
+                "urn:ietf:params:jmap:mail": "acc1",
+                "urn:ietf:params:jmap:calendars": "acc2"
+            },
+            "username": "test@example.com",
+            "apiUrl": "https://api.example.com/jmap",
+            "downloadUrl": "https://api.example.com/download",
+            "uploadUrl": "https://api.example.com/upload"
+        }"#;
+        let session: Session = serde_json::from_str(json).unwrap();
+        assert_eq!(session.calendar_account_id(), Some("acc2"));
+    }
+
+    #[test]
+    fn test_session_calendar_account_id_missing() {
+        let json = r#"{
+            "capabilities": {},
+            "accounts": {},
+            "primaryAccounts": {"urn:ietf:params:jmap:mail": "acc1"},
+            "username": "test@example.com",
+            "apiUrl": "https://api.example.com/jmap",
+            "downloadUrl": "https://api.example.com/download",
+            "uploadUrl": "https://api.example.com/upload"
+        }"#;
+        let session: Session = serde_json::from_str(json).unwrap();
+        assert!(session.calendar_account_id().is_none());
+    }
+
+    #[test]
+    fn test_calendar_deserialize_all_fields() {
+        let json = r##"{
+            "id": "cal1",
+            "name": "Personal",
+            "color": "#FF5733",
+            "description": "My personal calendar",
+            "isVisible": true,
+            "isSubscribed": true,
+            "sortOrder": 2
+        }"##;
+        let cal: Calendar = serde_json::from_str(json).unwrap();
+        assert_eq!(cal.id, "cal1");
+        assert_eq!(cal.name, "Personal");
+        assert_eq!(cal.color, Some("#FF5733".to_string()));
+        assert_eq!(cal.description, Some("My personal calendar".to_string()));
+        assert_eq!(cal.is_visible, Some(true));
+        assert_eq!(cal.is_subscribed, Some(true));
+        assert_eq!(cal.sort_order, 2);
+    }
+
+    #[test]
+    fn test_calendar_deserialize_minimal() {
+        let json = r#"{"id": "cal2", "name": "Work"}"#;
+        let cal: Calendar = serde_json::from_str(json).unwrap();
+        assert_eq!(cal.id, "cal2");
+        assert_eq!(cal.name, "Work");
+        assert_eq!(cal.color, None);
+        assert_eq!(cal.sort_order, 0);
+    }
+
+    #[test]
+    fn test_calendar_event_deserialize_full() {
+        let json = r#"{
+            "id": "evt1",
+            "calendarIds": {"cal1": true},
+            "title": "Team Meeting",
+            "start": "2026-04-20T10:00:00",
+            "timeZone": "America/New_York",
+            "duration": "PT1H",
+            "description": "Weekly sync",
+            "location": "Room A",
+            "isAllDay": false,
+            "status": "confirmed",
+            "updated": "2026-04-01T12:00:00Z",
+            "created": "2026-03-15T09:00:00Z"
+        }"#;
+        let evt: CalendarEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(evt.id, "evt1");
+        assert_eq!(evt.title, Some("Team Meeting".to_string()));
+        assert_eq!(evt.start, Some("2026-04-20T10:00:00".to_string()));
+        assert_eq!(evt.time_zone, Some("America/New_York".to_string()));
+        assert_eq!(evt.duration, Some("PT1H".to_string()));
+        assert_eq!(evt.is_all_day, Some(false));
+        assert!(evt.calendar_ids.contains_key("cal1"));
+    }
+
+    #[test]
+    fn test_calendar_event_deserialize_all_optional_missing() {
+        let json = r#"{"id": "evt2"}"#;
+        let evt: CalendarEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(evt.id, "evt2");
+        assert_eq!(evt.title, None);
+        assert_eq!(evt.start, None);
+        assert_eq!(evt.time_zone, None);
+        assert_eq!(evt.duration, None);
+        assert_eq!(evt.description, None);
+        assert_eq!(evt.location, None);
+        assert_eq!(evt.is_all_day, None);
+        assert_eq!(evt.status, None);
+        assert_eq!(evt.recurrence_rules, None);
+        assert_eq!(evt.participants, None);
+        assert_eq!(evt.updated, None);
+        assert_eq!(evt.created, None);
+        assert!(evt.calendar_ids.is_empty());
     }
 
     #[test]

@@ -1442,6 +1442,34 @@ impl JmapClient {
     }
 }
 
+/// Normalize a JMAP datetime string. If the input is a date-only string (YYYY-MM-DD),
+/// append T00:00:00Z. Otherwise return the string unchanged.
+pub fn normalize_jmap_datetime(s: &str) -> String {
+    if s.len() == 10 && s.chars().nth(4) == Some('-') && s.chars().nth(7) == Some('-') {
+        format!("{}T00:00:00Z", s)
+    } else {
+        s.to_string()
+    }
+}
+
+/// Find a calendar by name (case-insensitive) or by id. Returns an error if not found.
+pub fn match_calendar(calendars: Vec<Calendar>, query: &str) -> crate::error::Result<Calendar> {
+    let query_lower = query.to_lowercase();
+    if let Some(cal) = calendars
+        .iter()
+        .find(|c| c.name.to_lowercase() == query_lower)
+    {
+        return Ok(cal.clone());
+    }
+    if let Some(cal) = calendars.iter().find(|c| c.id == query) {
+        return Ok(cal.clone());
+    }
+    Err(crate::error::Error::Config(format!(
+        "Calendar '{}' not found",
+        query
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1985,5 +2013,72 @@ mod tests {
         let result = client.upload_blob(b"data".to_vec(), "text/plain").await;
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("Rate limited"));
+    }
+
+    #[test]
+    fn test_normalize_date_only() {
+        assert_eq!(
+            normalize_jmap_datetime("2026-04-20"),
+            "2026-04-20T00:00:00Z"
+        );
+    }
+
+    #[test]
+    fn test_normalize_datetime_passthrough() {
+        assert_eq!(
+            normalize_jmap_datetime("2026-04-20T09:30:00Z"),
+            "2026-04-20T09:30:00Z"
+        );
+        assert_eq!(
+            normalize_jmap_datetime("2026-04-20T00:00:00Z"),
+            "2026-04-20T00:00:00Z"
+        );
+    }
+
+    fn make_calendar(id: &str, name: &str) -> Calendar {
+        Calendar {
+            id: id.to_string(),
+            name: name.to_string(),
+            color: None,
+            description: None,
+            is_visible: None,
+            is_subscribed: None,
+            sort_order: 0,
+        }
+    }
+
+    #[test]
+    fn test_match_calendar_by_name() {
+        let calendars = vec![
+            make_calendar("id1", "Personal"),
+            make_calendar("id2", "Work"),
+        ];
+        let result = match_calendar(calendars, "Personal").unwrap();
+        assert_eq!(result.id, "id1");
+    }
+
+    #[test]
+    fn test_match_calendar_by_name_case_insensitive() {
+        let calendars = vec![make_calendar("id1", "Personal")];
+        let result = match_calendar(calendars, "personal").unwrap();
+        assert_eq!(result.id, "id1");
+    }
+
+    #[test]
+    fn test_match_calendar_by_id_fallback() {
+        let calendars = vec![make_calendar("id1", "Personal")];
+        let result = match_calendar(calendars, "id1").unwrap();
+        assert_eq!(result.id, "id1");
+    }
+
+    #[test]
+    fn test_match_calendar_not_found() {
+        let calendars = vec![make_calendar("id1", "Personal")];
+        let result = match_calendar(calendars, "Nonexistent");
+        assert!(result.is_err());
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("Nonexistent"));
     }
 }
