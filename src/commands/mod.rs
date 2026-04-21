@@ -1,4 +1,5 @@
 mod auth;
+mod calendar;
 mod contacts;
 mod download;
 mod forward;
@@ -14,6 +15,7 @@ mod spam;
 mod thread;
 
 pub use auth::*;
+pub use calendar::*;
 pub use contacts::*;
 pub use download::*;
 pub use forward::*;
