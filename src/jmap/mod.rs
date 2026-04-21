@@ -1447,6 +1447,35 @@ impl JmapClient {
 
         Ok(())
     }
+
+    pub async fn list_calendars(&self) -> Result<Vec<Calendar>> {
+        let account_id = self.calendar_account_id()?;
+
+        let responses = self
+            .request(vec![json!([
+                "Calendar/get",
+                {
+                    "accountId": account_id,
+                    "ids": null,
+                    "properties": [
+                        "id", "name", "color", "description",
+                        "isVisible", "isSubscribed", "sortOrder"
+                    ]
+                },
+                "c0"
+            ])])
+            .await?;
+
+        let resp: GetResponse<Calendar> =
+            Self::parse_response(responses.first().unwrap_or(&Value::Null), "Calendar/get")?;
+
+        Ok(resp.list)
+    }
+
+    pub async fn find_calendar(&self, name: &str) -> Result<Calendar> {
+        let calendars = self.list_calendars().await?;
+        match_calendar(calendars, name)
+    }
 }
 
 /// Normalize a JMAP datetime string. If the input is a date-only string (YYYY-MM-DD),
@@ -2103,5 +2132,15 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("Nonexistent"));
+    }
+
+    #[test]
+    fn test_match_calendar_name_takes_precedence_over_id_substring() {
+        let calendars = vec![
+            make_calendar("id-work", "Personal"),
+            make_calendar("id-personal", "Work"),
+        ];
+        let result = match_calendar(calendars, "personal").unwrap();
+        assert_eq!(result.id, "id-work");
     }
 }
